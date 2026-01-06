@@ -1,0 +1,192 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model user {
+  id                      String       @id @default(uuid()) @db.Uuid
+  username                String       @db.VarChar(99)
+  email                   String       @unique @db.VarChar(99)
+  password                String?      @db.VarChar(100)
+  refreshToken            String?
+  image                   String?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+  countLogin              Int          @default(0) @db.SmallInt
+  lastLogin               DateTime?
+  logDate                 DateTime?
+  deviceId                String?
+  isBanned                Int          @default(0) @db.SmallInt
+  status                  Int          @default(1) @db.SmallInt
+  emailVerificationExpires DateTime?
+  emailVerificationToken  String?      @db.VarChar(100)
+  passwordResetExpires    DateTime?
+  passwordResetToken      String?      @db.VarChar(100)
+  emailVerified           DateTime?
+  
+  roles                   userRoles[]  @relation("UserRoles")
+  pushSubscriptions       push_subscriptions[]  @relation("UserPushSubscriptions")
+  notifications           notifications[]  @relation("UserNotifications")
+  logs                    logs[]
+}
+
+model userRoles {
+  userId    String   @db.Uuid
+  roleId    String   @db.Uuid
+  
+  role      role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  user      user     @relation("UserRoles", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}
+
+model rolePermissions {
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+
+  permission   permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  role         role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+}
+
+model role {
+  id          String             @id @default(uuid()) @db.Uuid
+  name        String             @unique @db.VarChar(50)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  guardWeb    String             @db.VarChar(50)
+  permissions role_permissions[]
+  users       user_roles[]
+}
+
+model permission {
+  id                      String       @id @default(uuid()) @db.Uuid
+  name                    String       @unique @db.VarChar(50)
+  guardWeb                String       @db.VarChar(50)
+  roles                   role_permissions[]
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+}
+
+model user_roles {
+  userId    String   @db.Uuid
+  roleId    String   @db.Uuid
+  
+  role      role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  user      user     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}
+
+model role_permissions {
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+
+  permission   permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  role         role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+}
+
+model jobs {
+  id           String    @id @default(uuid()) @db.Uuid
+  queue        String    @db.VarChar(100)  // nama queue (email, notification, etc)
+  payload      String    @db.Text                      // data job dalam format JSON
+  attempts     Int       @default(0)       // jumlah percobaan
+  reserved_at  DateTime?                    // kapan job mulai diproses
+  available_at DateTime  @default(now())   // kapan job tersedia untuk diproses
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+  
+  @@index([queue])
+  @@index([available_at])
+  @@index([reserved_at])
+}
+
+model failed_jobs {
+  id           String   @id @default(uuid()) @db.Uuid
+  queue        String   @db.VarChar(100)
+  payload      String   @db.Text
+  exception    String   @db.Text          // error message
+  failed_at    DateTime @default(now())
+  
+  @@index([queue])
+  @@index([failed_at])
+}
+
+model push_subscriptions {
+  id          String   @id @default(cuid())
+  user_id     String   @db.Uuid
+  endpoint    String
+  p256dh_key  String
+  auth_key    String
+  user_agent  String?
+  is_active   Boolean  @default(true)
+  last_used   DateTime?
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  user user @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, endpoint])
+  @@map("push_subscriptions")
+}
+
+model notifications {
+  id              String   @id @default(cuid())
+  user_id         String   @db.Uuid
+  title           String   @db.VarChar(255)
+  body            String   @db.Text
+  type            String   @db.VarChar(50) // 'welcome', 'verification', 'general', etc
+  icon            String?  @db.VarChar(255)
+  badge           String?  @db.VarChar(255)
+  data            Json?    // Additional data as JSON
+  actions         Json?    // Notification actions as JSON
+  is_read         Boolean  @default(false)
+  read_at         DateTime?
+  is_sent         Boolean  @default(false)
+  sent_at         DateTime?
+  delivery_status String?  @db.VarChar(50) // 'pending', 'sent', 'failed', 'delivered'
+  error_message   String?  @db.Text
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  user user @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([user_id, is_read])
+  @@index([user_id, type])
+  @@index([created_at])
+  @@map("notifications")
+}
+
+model logs {
+  id         String   @id @default(cuid())
+  user_id    String?   @db.Uuid
+  url        String?   @db.VarChar(255)
+  model      String?   @db.VarChar(100)
+  action     String?   @db.VarChar(100)
+  details    String?   @db.Text
+  type       String?   @db.VarChar(50) // 'info', 'error', 'warning', etc
+  activity   String?   @db.VarChar(100)
+  visitor    String?   @db.VarChar(100)
+  created_at DateTime @default(now())
+
+  user user? @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  @@index([user_id])
+  @@index([created_at])
+  @@map("logs")
+}
